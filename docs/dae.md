@@ -24,7 +24,7 @@ global {
     bpf_conn_state_map_size: 65536
     # 核心分流与解析策略
     
-    dial_mode: "domain"
+    dial_mode: "domain+"
     
     # 性能与兼容性优化（由 dae 自动处理内核与防火墙）
     
