@@ -19,18 +19,19 @@
 3----规则端口的分流模式-------选-------RoutingA设置------------- 
 3.1----RoutingA 分流规则添加---->
 
-# 1. MosDNS 的海外远程上游走代理（必须放在最前面）
-ip(1.1.1.1, 1.0.0.1, 8.8.8.8, 8.8.4.4, '2606:4700:4700::1111', '2001:4860:4860::8888') -> proxy
+# 拦截常见广告域名 [1.3.2]
+domain(geosite:category-ads-all) -> block
+ip(208.67.222.222, 8.8.8.8, 8.8.4.4, 1.1.1.1, 1.0.0.1, 9.9.9.9, 149.112.112.112, 208.67.220.220, '2606:4700:4700::1111', '2001:4860:4860::8888', '2620:fe::fe') -> proxy
+domain(contains:dns.google, contains:opendns, contains:cloudflare, contains:quad9) -> proxy
 
-# 2. 国内公共 DNS 与本地 MosDNS 端口直连，防止死循环
-dport(5335) -> direct
-ip(223.5.5.5, 223.6.6.6, '2400:3200::1', '2400:3200:baba::1') -> direct
-
-# 3. 特定域名与国内流量直连
-domain(domain:mail.qq.com) -> direct
-domain(geosite:category-scholar-!cn, geosite:category-scholar-cn) -> direct
-domain(geosite:cn) -> direct
-ip(geoip:private, geoip:cn) -> direct
+port(5335, 53) -> direct
+domain(contains:alidns) -> direct
+ip(192.168.2.0/24, 224.0.0.0/3, 'ff00::/8', 223.5.5.5, 223.6.6.6, '2400:3200::1', '2400:3200:baba::1') -> direct
+#domain(domain:mail.qq.com)->direct
+domain(suffix:weixin.com, suffix:wechat.com, suffix:qq.com) -> direct
+domain(geosite:category-scholar-!cn, geosite:category-scholar-cn)->direct
+domain(geosite:cn)->direct
+ip(geoip:private, geoip:cn)->direct
 
 # 4. 指定内网设备 IP 走代理（请将 192.168.2.224 替换为你的实际设备 IP）
 source(192.168.2.224) -> proxy
