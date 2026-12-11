@@ -6,7 +6,7 @@ name: openwrt-25.12
 on:
   repository_dispatch:
   schedule:
-   - cron: 0 22 * * 0,2,4
+   - cron: 11 19 * * 0,2,4
   workflow_dispatch:
     inputs:
       ssh:
