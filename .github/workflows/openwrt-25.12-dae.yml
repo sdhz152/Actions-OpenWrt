@@ -141,7 +141,7 @@ jobs:
           }
           # 克隆各核心功能插件
           git_clone_retry https://github.com/sbwml/v2ray-geodata.git master package/v2ray-geodata
-          git_clone_retry https://github.com/sbwml/luci-app-mosdns.git v5 package/mosdns
+          # git_clone_retry https://github.com/sbwml/luci-app-mosdns.git v5 package/mosdns
           git clone https://github.com/daeuniverse/openwrt-packages package/dae-packages
           git clone --recurse-submodules https://github.com/daeuniverse/dae package/dae-packages/dae/src
           git clone --recurse-submodules https://github.com/daeuniverse/honk package/dae-packages/honk/src
