@@ -126,5 +126,6 @@ fi
 cat >> target/linux/x86/config-6.12 <<'EOF'
 CONFIG_USB_NET_DRIVERS=y
 CONFIG_USB_RTL8152=y
+# CONFIG_X86_SGX is not set
 EOF
 echo "已成功写入config-6.12配置"
