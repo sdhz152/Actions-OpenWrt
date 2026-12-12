@@ -122,3 +122,9 @@ CONFIG_DEFAULT_BBR=y
 EOF
 echo "已成功写入开启配置"
 fi
+
+cat >> target/linux/x86/config-6.12 <<'EOF'
+CONFIG_USB_NET_DRIVERS=y
+CONFIG_USB_RTL8152=y
+EOF
+echo "已成功写入config-6.12配置"
