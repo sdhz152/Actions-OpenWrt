@@ -1,5 +1,6 @@
 
 global {
+
     wan_interface: auto
     lan_interface: br-lan
     # 日志级别可选值: error, warn, info, debug, trace
@@ -14,10 +15,13 @@ global {
     check_interval: 300s
     bootstrap_resolver: '223.5.5.5:53'
     nfqueue_enable: true
+
 }
 
 # DNS 智能分流解析配置
+
 dns {
+
     # 省略 bind，只保留透明 :53，避免额外暴露无认证的递归监听器。
     ipversion_prefer: 4
     use_host: true
@@ -38,23 +42,30 @@ dns {
             fallback: googledns
         }
     }
+
 }
 
 # 代理节点与订阅源配置
+
 node {
+
     # 【注意】请务必替换为完整的 vless:// 链接，否则程序无法启动
     node_static_a: 'vless://...'
 }
 
 # 策略组配置
+
 group {
+
     proxy {
         filter: name('node_static_a')
         policy: fixed(0)
     }
+
 }
 
 routing {
+
     # 1. 系统网络与本地基础 DNS 进程无条件直连，防止死循环
     pname(dnsmasq, systemd-resolved) -> direct(must)
     dip(224.0.0.0/3, 'ff00::/8') -> direct(must)
@@ -66,6 +77,8 @@ routing {
     # 3. 海外 DNS 上游走代理，国内上游直连
     dip(1.1.1.1, 8.8.8.8, 9.9.9.9, 149.112.112.112, 1.0.0.1) -> proxy
     domain(full: dns.google, suffix: cloudflare-dns.com, full: dns.quad9.net, suffix: opendns.com) -> proxy
+    #sip(192.168.x.x) && domain(geosite:google) -> proxy
+    mac('11:1a:10:cd:34:11') && domain(geosite:google) -> proxy
     dip(223.5.5.5, 223.6.6.6, 119.29.29.29) -> direct
 
     # 4. 广告拦截
@@ -91,9 +104,11 @@ routing {
 
     # 8. 兜底直连
     fallback: direct
+
 }
 
 experimental {
+
     clash_api {
         external_controller: '127.0.0.1:9090'
         default_mode: 'Rule'
@@ -108,4 +123,5 @@ experimental {
     cache_file {
         enabled: true
     }
+
 }
