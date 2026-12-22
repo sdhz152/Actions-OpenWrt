@@ -6,7 +6,7 @@ name: openwrt-25.12
 on:
   repository_dispatch:
   schedule:
-   - cron: 11 00 * * 0,2,4
+   - cron: 13 00 * * *
   workflow_dispatch:
     inputs:
       ssh:
@@ -20,8 +20,8 @@ env:
   REPO_BRANCH: openwrt-25.12
   FEEDS_CONF: feeds.conf.default
   CONFIG_FILE: config/x86/config.buildinfo
-  CONFIG_URL: https://raw.githubusercontent.com/sdhz153/Actions-OpenWrt/refs/heads/main/config/x86/config.buildinfo
-  OFFICIAL_CONFIG_URL: https://raw.githubusercontent.com/sdhz151/Actions-OpenWrt/refs/heads/main/config/x86/config.buildinfo
+  CONFIG_URL: https://raw.githubusercontent.com/sdhz150/Actions-OpenWrt/refs/heads/main/config/x86/config.buildinfo
+  OFFICIAL_CONFIG_URL: https://raw.githubusercontent.com/sdhz150/Actions-OpenWrt/refs/heads/main/config/x86/config.buildinfo
   DIY_P1_SH: diy-part1.sh
   DIY_P2_SH: diy-part2.sh
   UPLOAD_BIN_DIR: false
@@ -206,7 +206,7 @@ jobs:
                   fi
               fi
           fi
-
+  
       # 步骤12：执行后置DIY脚本+应用优化补丁
       - name: 执行后置DIY脚本+应用优化补丁
         run: |
@@ -235,10 +235,9 @@ jobs:
           set -euo pipefail
           cd openwrt
           # 多线程预下载，使用服务器全部CPU核心
-          make download -j$(nproc) >/dev/null 2>&1
-          # 删除空/损坏文件，避免编译中断
-          find dl -size -1k -exec rm -f {} \;
-          echo "🔧 依赖包下载完成，共下载: $(ls dl/ | wc -l) 个文件"
+          make download -j$(nproc) || make download -j4
+          find dl -type f -size -1k -print -delete
+          echo "🔧 依赖包下载完成，共下载: $(ls -A dl/ | wc -l) 个条目"
           echo "STEP: Download dependent packages completed — $(date +%Y-%m-%d\ %H:%M:%S)"
 
       # 步骤14：构建Host工具链（tools/toolchain）
@@ -283,37 +282,85 @@ jobs:
       # 步骤16.5：重命名固件文件
       - name: 重命名固件文件(添加缓存标识)
         if: job.status == 'success'
+        env:
+          CACHE_TRADEMARK: ${{ env.CACHE_TRADEMARK }}
         run: |
           set -euo pipefail
           TARGET_DIR="/workdir/openwrt/bin/targets"
-          [ -d "$TARGET_DIR" ] || { echo "⚠️ 目录不存在: $TARGET_DIR"; exit 0; }
+          if [ ! -d "$TARGET_DIR" ]; then
+            echo "⚠️ 目录不存在: $TARGET_DIR"
+            exit 0
+          fi
+
+          TRADEMARK="${CACHE_TRADEMARK:-}"
+          if [ -z "$TRADEMARK" ]; then
+            echo "⚠️ CACHE_TRADEMARK 为空，跳过重命名"
+            exit 0
+          fi
+
+          DATE="$(date +%F)"
+          echo "BUILD_DATE_DASH=${DATE}" >> "$GITHUB_ENV"
           cd "$TARGET_DIR"
 
-          find . -type f \( \
+          # 1) 重命名固件等产物文件，加日期与缓存标识（排除 packages 子目录与 profiles.json）
+          find . -path "*/packages" -prune -o -type f \( \
             -name "*.bin" -o \
+            -name "*.img" -o \
             -name "*.img.gz" -o \
             -name "*.img.xz" -o \
             -name "*.vmdk" -o \
             -name "*.qcow2" -o \
             -name "*.tar.gz" -o \
-            -name "*.buildinfo" -o \
             -name "*.manifest" -o \
-            -name "*.json" \
-          \) | while IFS= read -r file; do
-            case "$file" in
-              *-"${CACHE_TRADEMARK}"*) continue ;;
-            esac
+            \( -name "*.json" ! -name "profiles.json" \) \
+          \) -print0 | while IFS= read -r -d '' file; do
             dir=$(dirname "$file")
             base=$(basename "$file")
-            new_base=$(printf '%s\n' "$base" | sed -E "s/[Oo][Pp][Ee][Nn][Ww][Rr][Tt]/&-${CACHE_TRADEMARK}/")
+            new_base=$(printf '%s\n' "$base" | sed -E 's/^[0-9]{4}-[0-9]{2}-[0-9]{2}-//')
+
+            new_base=$(printf '%s\n' "$new_base" | TM="$TRADEMARK" awk '
+              BEGIN { tm = ENVIRON["TM"] }
+              {
+                low = tolower($0)
+                if (match(low, /^(openwrt|immortalwrt|lede)/)) {
+                  dist = tolower(substr($0, RSTART, RLENGTH))
+                  rest = substr($0, RSTART + RLENGTH)
+                  if (index(rest, "-" tm "-") == 1) rest = substr(rest, length(tm) + 2)
+                  print dist "-" tm rest
+                } else {
+                  if (index($0, tm "-") == 1) print tolower($0)
+                  else print tm "-" tolower($0)
+                }
+              }
+            ')
+            new_base="${DATE}-${new_base}"
+
             if [ "$base" != "$new_base" ] && [ ! -e "$dir/$new_base" ]; then
               mv -v -- "$file" "$dir/$new_base"
             fi
           done
 
-          find . -type f -name "sha256sums" | while IFS= read -r sumfile; do
-            sed -i -E "/-${CACHE_TRADEMARK}/! s/[Oo][Pp][Ee][Nn][Ww][Rr][Tt]/&-${CACHE_TRADEMARK}/g" "$sumfile"
+          # 2) 按 OpenWrt 原生格式（带 * 号及文件名排序）重新生成 sha256sums
+          find . -path "*/packages" -prune -o -type f -name 'sha256sums' -print0 | while IFS= read -r -d '' sumfile; do
+            d=$(dirname "$sumfile")
+            (
+              cd "$d"
+              shopt -s nullglob
+              rm -f sha256sums sha256sums.new
+              for f in *; do
+                [ -f "$f" ] || continue
+                case "$f" in sha256sums|sha256sums.new|profiles.json) continue ;; esac
+                sha256sum -b "$f" >> sha256sums.new
+              done
+              if [ -s sha256sums.new ]; then
+                LC_ALL=C sort -k 1.66 sha256sums.new > sha256sums
+                rm -f sha256sums.new
+              else
+                rm -f sha256sums.new
+              fi
+            )
           done
+          echo "🔧 sha256sums 已按 OpenWrt 原生格式重新生成"
 
       # 步骤17：上传固件到GitHub Artifact
       - name: 上传固件-GitHub Artifact（临时存储）
@@ -325,6 +372,19 @@ jobs:
           retention-days: 2
           if-no-files-found: error
 
+      # 步骤17.5：清理空文件（防止 Release 上传报 size must be >= 1）
+      - name: 清理空文件（防止 Release 上传失败）
+        if: job.status == 'success'
+        run: |
+          set -euo pipefail
+          TARGET_DIR="/workdir/openwrt/bin/targets"
+          echo "🧹 清理前的空文件："
+          find "$TARGET_DIR" -type f -size 0 -print || true
+          # 删除所有 0 字节文件（含异常被清空的 sha256sums），避免 action-gh-release 校验失败
+          find "$TARGET_DIR" -type f -size 0 -print -delete || true
+          echo "🧹 清理完成，剩余 sha256sums："
+          find "$TARGET_DIR" -type f -name 'sha256sums' -exec sh -c 'echo "--- $1 ---"; wc -c < "$1"' _ {} \; || true
+
       # 步骤18：发布固件到GitHub Release
       - name: 发布固件-GitHub Release（长期存储）
         uses: softprops/action-gh-release@v3.0.2
@@ -332,17 +392,23 @@ jobs:
         with:
           files: |
             /workdir/openwrt/bin/targets/**/*.bin
+            /workdir/openwrt/bin/targets/**/*.img
             /workdir/openwrt/bin/targets/**/*.img.gz
+            /workdir/openwrt/bin/targets/**/*.img.xz
+            /workdir/openwrt/bin/targets/**/*.vmdk
+            /workdir/openwrt/bin/targets/**/*.qcow2
+            /workdir/openwrt/bin/targets/**/*.tar.gz
             /workdir/openwrt/bin/targets/**/*.buildinfo
             /workdir/openwrt/bin/targets/**/*.manifest
             /workdir/openwrt/bin/targets/**/sha256sums
             /workdir/openwrt/bin/targets/**/*.json
-          tag_name: ${{ env.REPO_BRANCH }}-${{ env.DEVICE_NAME }}-${{ env.BUILD_DATE }}-${{ github.run_id }}
-          name: ${{ env.REPO_BRANCH }}-${{ env.DEVICE_NAME }}-${{ env.CACHE_TRADEMARK }}-${{ env.BUILD_DATE }}-${{ github.run_id }}
+            !/workdir/openwrt/bin/targets/**/packages/**
+          tag_name: ${{ env.REPO_BRANCH }}-${{ env.DEVICE_NAME }}-${{ env.BUILD_DATE_DASH }}-${{ github.run_id }}
+          name: ${{ env.REPO_BRANCH }}-${{ env.DEVICE_NAME }}-${{ env.CACHE_TRADEMARK }}-${{ env.BUILD_DATE_DASH }}-${{ github.run_id }}
           body: |
             ## 📦 OpenWrt  固件编译结果
             - 固件架构: ${{ env.DEVICE_NAME }} (x86_64)
-            - 编译时间: ${{ env.BUILD_DATE }}
+            - 编译时间: ${{ env.BUILD_DATE_DASH }}
           draft: false
           prerelease: false
           fail_on_unmatched_files: false
