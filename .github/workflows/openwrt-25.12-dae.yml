@@ -6,7 +6,7 @@ name: openwrt-25.12-dae
 on:
   repository_dispatch:
   schedule:
-    - cron: 13 00 * * 0,2,4
+    - cron: 13 00 * * *
   workflow_dispatch:
     inputs:
       ssh:
@@ -20,8 +20,8 @@ env:
   REPO_BRANCH: openwrt-25.12
   FEEDS_CONF: feeds.conf.default
   CONFIG_FILE: config/x86/config.buildinfo
-  CONFIG_URL: https://raw.githubusercontent.com/sdhz152/Actions-OpenWrt/refs/heads/main/config/x86/config.buildinfo
-  OFFICIAL_CONFIG_URL: https://raw.githubusercontent.com/sdhz152/Actions-OpenWrt/refs/heads/main/config/x86/config.buildinfo
+  CONFIG_URL: https://raw.githubusercontent.com/sdhz150/Actions-OpenWrt/refs/heads/main/config/x86/config.buildinfo
+  OFFICIAL_CONFIG_URL: https://raw.githubusercontent.com/sdhz150/Actions-OpenWrt/refs/heads/main/config/x86/config.buildinfo
   DIY_P1_SH: diy-part1.sh
   DIY_P2_SH: diy-part2.sh
   UPLOAD_BIN_DIR: false
@@ -39,7 +39,7 @@ jobs:
     concurrency:
       group: ${{ github.workflow }}-${{ github.ref }}
       cancel-in-progress: true
-    
+
     # 🌟 关键权限开通：允许官方自带的 GITHUB_TOKEN 执行创建、删除等写入操作
     permissions:
       contents: write
@@ -83,7 +83,7 @@ jobs:
           echo "🔧 剩余磁盘空间: $(df -h /workdir | awk 'NR==2{print $4}')"
           echo "STEP: Initialize build environment completed — $(date +%Y-%m-%d\ %H:%M:%S)"
 
-      # 步骤4：开启SSH远程调试（核心修复：解决手动连接失败，仅手动触发开启）
+      # 步骤4：开启SSH远程调试（仅手动触发时生效）
       - name: 开启SSH远程调试（仅手动触发时生效）
         uses: owenthereal/action-upterm@v2.8.1
         if: github.event.inputs.ssh == 'true'
@@ -141,46 +141,19 @@ jobs:
           }
           # 克隆各核心功能插件
           git_clone_retry https://github.com/sdhz151/geodata.git main package/v2ray-geodata
-          git_clone_retry https://github.com/sbwml/luci-app-mosdns.git v5 package/mosdns
+          # git_clone_retry https://github.com/sbwml/luci-app-mosdns.git v5 package/mosdns
           git clone https://github.com/daeuniverse/openwrt-packages package/dae-packages
           git clone --recurse-submodules https://github.com/daeuniverse/dae package/dae-packages/dae/src
           git clone --recurse-submodules https://github.com/daeuniverse/honk package/dae-packages/honk/src
 
           # 移除冲突的官方包
           if [ -d "feeds/packages/net/v2ray-geodata" ]; then
-            rm -rf package/v2ray-geodata/v2raya
+            rm -rf feeds/packages/net/v2raya
+            rm -rf package/feeds/packages/v2raya
             rm -rf feeds/packages/net/v2ray-geodata
             rm -rf package/feeds/packages/v2ray-geodata
             echo "🔧 已删除官方Feeds冲突的v2ray-geodata包"
           fi
-
-      # 步骤9.5：更新golang
-      - name: 更新golang
-        run: |
-          set -euo pipefail
-          cd openwrt
-          mkdir -p package/golang
-          cd package/golang
-          git init
-          git remote add origin https://github.com/openwrt/packages.git
-          git config core.sparsecheckout true
-          echo "lang/golang" >> .git/info/sparse-checkout
-          git pull --depth 1 origin master
-          echo "🔧 golang包克隆完成"
-          echo "STEP: update golang completed — $(date +%Y-%m-%d\ %H:%M:%S)"
-
-      # 官方golang为最新版
-      - name: 软连接golang
-        run: |
-          set -euo pipefail
-          cd openwrt
-          rm -rf feeds/packages/lang/golang/*
-          cp -r package/golang/lang/golang/* feeds/packages/lang/golang
-          rm -rf package/golang
-          mkdir -p package/feeds/packages
-          ln -sf ../../../feeds/packages/lang/golang/golang package/feeds/packages/golang
-          ln -sf ../../../feeds/packages/lang/golang/golang1.27 package/feeds/packages/golang1.27
-          ln -sf ../../../feeds/packages/lang/golang/golang-bootstrap package/feeds/packages/golang-bootstrap
 
       # 步骤10：安装所有OpenWrt Feeds软件包（官方）
       - name: 安装所有OpenWrt Feeds软件包
@@ -237,7 +210,7 @@ jobs:
                   fi
               fi
           fi
-
+          
       # 步骤12：执行后置DIY脚本+应用优化补丁
       - name: 执行后置DIY脚本+应用优化补丁
         run: |
@@ -247,38 +220,43 @@ jobs:
           cd openwrt
           $GITHUB_WORKSPACE/$DIY_P2_SH
 
+          cat >> .config << EOF
           # --- eBPF & BTF 内核底层支持 ---
-          echo 'CONFIG_DEVEL=y' >>.config
-          echo 'CONFIG_BPF_TOOLCHAIN_HOST=y' >>.config
-          echo 'CONFIG_KERNEL_DEBUG_INFO=y' >>.config
-          echo 'CONFIG_KERNEL_DEBUG_INFO_REDUCED=n' >>.config
-          echo 'CONFIG_KERNEL_DEBUG_INFO_BTF=y' >>.config
-          echo 'CONFIG_KERNEL_CGROUPS=y' >>.config
-          echo 'CONFIG_KERNEL_CGROUP_BPF=y' >>.config
-          echo 'CONFIG_KERNEL_BPF_EVENTS=y' >>.config
-          echo 'CONFIG_KERNEL_XDP_SOCKETS=y' >>.config
-          echo 'CONFIG_NEED_BPF_TOOLCHAIN=y' >>.config
+          CONFIG_DEVEL=y
+          CONFIG_BPF_TOOLCHAIN_HOST=y
+          CONFIG_KERNEL_DEBUG_INFO=y
+          CONFIG_KERNEL_DEBUG_INFO_REDUCED=n
+          CONFIG_KERNEL_DEBUG_INFO_BTF=y
+          CONFIG_KERNEL_CGROUPS=y
+          CONFIG_KERNEL_CGROUP_BPF=y
+          CONFIG_KERNEL_BPF_EVENTS=y
+          CONFIG_KERNEL_XDP_SOCKETS=y
+          CONFIG_NEED_BPF_TOOLCHAIN=y
           # --- XDP 与网络诊断内核模块 ---
-          echo 'CONFIG_PACKAGE_kmod-xdp-sockets-diag=y' >>.config
-          echo 'CONFIG_PACKAGE_kmod-sched-bpf=y' >>.config
-          echo 'CONFIG_PACKAGE_kmod-sched-core=y' >>.config
-          echo 'CONFIG_PACKAGE_kmod-nft-tproxy=y' >>.config
-          echo 'CONFIG_PACKAGE_kmod-veth=y' >>.config
-          echo 'CONFIG_PACKAGE_kmod-tun=y' >>.config
-          echo 'CONFIG_PACKAGE_kmod-inet-diag=y' >>.config
-          echo 'CONFIG_DEFAULT_ca-bundle=y' >>.config
-          # --- dae 核心包及图形界面 ---
-          echo '# CONFIG_PACKAGE_librespeed-common is not set' >> .config
-          echo 'CONFIG_PACKAGE_luci-app-dae=y' >>.config
-          echo 'CONFIG_PACKAGE_luci-app-honk=y' >>.config
-          echo 'CONFIG_PACKAGE_luci-i18n-daeuniverse-zh-cn=y' >>.config
-          echo 'CONFIG_PACKAGE_luci-lib-daeuniverse=y' >>.config
-          echo '# CONFIG_PACKAGE_vmlinux-btf is not set' >>.config
-          echo 'CONFIG_PACKAGE_vmlinux-btf-builtin=y' >>.config
-          echo 'CONFIG_PACKAGE_dae=y' >> .config
-          echo 'CONFIG_PACKAGE_honk=y' >>.config
-
-          # 再次补全配置，确保新增项生效
+          CONFIG_PACKAGE_kmod-xdp-sockets-diag=y
+          CONFIG_PACKAGE_kmod-sched-bpf=y
+          CONFIG_PACKAGE_kmod-sched-core=y
+          CONFIG_PACKAGE_kmod-nft-tproxy=y
+          CONFIG_PACKAGE_kmod-nft-core=y
+          CONFIG_PACKAGE_kmod-nft-queue=y
+          CONFIG_PACKAGE_kmod-nfnetlink-queue=y
+          CONFIG_PACKAGE_kmod-nf-conntrack=y
+          CONFIG_PACKAGE_kmod-veth=y
+          CONFIG_PACKAGE_kmod-tun=y
+          CONFIG_PACKAGE_kmod-inet-diag=y
+          CONFIG_DEFAULT_ca-bundle=y
+          # --- dae / honk 核心包及图形界面 ---
+          # CONFIG_PACKAGE_librespeed-common is not set
+          CONFIG_PACKAGE_luci-app-dae=y
+          CONFIG_PACKAGE_luci-app-honk=y
+          CONFIG_PACKAGE_luci-i18n-daeuniverse-zh-cn=y
+          CONFIG_PACKAGE_luci-lib-daeuniverse=y
+          # CONFIG_PACKAGE_vmlinux-btf is not set
+          CONFIG_PACKAGE_vmlinux-btf-builtin=y
+          CONFIG_PACKAGE_dae=y
+          CONFIG_PACKAGE_honk=y
+          EOF
+          # 补全配置，确保新增项生效
           make defconfig >/dev/null 2>&1
           echo "🔧 固件配置加载&优化补丁应用完成，核心插件已强制开启"
           echo "STEP: Load custom firmware configuration completed — $(date +%Y-%m-%d\ %H:%M:%S)"
@@ -289,10 +267,9 @@ jobs:
           set -euo pipefail
           cd openwrt
           # 多线程预下载，使用服务器全部CPU核心
-          make download -j$(nproc) >/dev/null 2>&1
-          # 删除空/损坏文件，避免编译中断
-          find dl -size -1k -exec rm -f {} \;
-          echo "🔧 依赖包下载完成，共下载: $(ls dl/ | wc -l) 个文件"
+          make download -j$(nproc) || make download -j4
+          find dl -type f -size -1k -print -delete
+          echo "🔧 依赖包下载完成，共下载: $(ls -A dl/ | wc -l) 个条目"
           echo "STEP: Download dependent packages completed — $(date +%Y-%m-%d\ %H:%M:%S)"
 
       # 步骤14：构建Host工具链（tools/toolchain）
@@ -337,37 +314,85 @@ jobs:
       # 步骤16.5：重命名固件文件
       - name: 重命名固件文件(添加缓存标识)
         if: job.status == 'success'
+        env:
+          CACHE_TRADEMARK: ${{ env.CACHE_TRADEMARK }}
         run: |
           set -euo pipefail
           TARGET_DIR="/workdir/openwrt/bin/targets"
-          [ -d "$TARGET_DIR" ] || { echo "⚠️ 目录不存在: $TARGET_DIR"; exit 0; }
+          if [ ! -d "$TARGET_DIR" ]; then
+            echo "⚠️ 目录不存在: $TARGET_DIR"
+            exit 0
+          fi
+
+          TRADEMARK="${CACHE_TRADEMARK:-}"
+          if [ -z "$TRADEMARK" ]; then
+            echo "⚠️ CACHE_TRADEMARK 为空，跳过重命名"
+            exit 0
+          fi
+
+          DATE="$(date +%F)"
+          echo "BUILD_DATE_DASH=${DATE}" >> "$GITHUB_ENV"
           cd "$TARGET_DIR"
 
-          find . -type f \( \
+          # 1) 重命名固件等产物文件（排除 packages 子目录、profiles.json 及 *.buildinfo）
+          find . -path "*/packages" -prune -o -type f \( \
             -name "*.bin" -o \
+            -name "*.img" -o \
             -name "*.img.gz" -o \
             -name "*.img.xz" -o \
             -name "*.vmdk" -o \
             -name "*.qcow2" -o \
             -name "*.tar.gz" -o \
-            -name "*.buildinfo" -o \
             -name "*.manifest" -o \
-            -name "*.json" \
-          \) | while IFS= read -r file; do
-            case "$file" in
-              *-"${CACHE_TRADEMARK}"*) continue ;;
-            esac
+            \( -name "*.json" ! -name "profiles.json" \) \
+          \) -print0 | while IFS= read -r -d '' file; do
             dir=$(dirname "$file")
             base=$(basename "$file")
-            new_base=$(printf '%s\n' "$base" | sed -E "s/[Oo][Pp][Ee][Nn][Ww][Rr][Tt]/&-${CACHE_TRADEMARK}/")
+            new_base=$(printf '%s\n' "$base" | sed -E 's/^[0-9]{4}-[0-9]{2}-[0-9]{2}-//')
+
+            new_base=$(printf '%s\n' "$new_base" | TM="$TRADEMARK" awk '
+              BEGIN { tm = ENVIRON["TM"] }
+              {
+                low = tolower($0)
+                if (match(low, /^(openwrt|immortalwrt|lede)/)) {
+                  dist = tolower(substr($0, RSTART, RLENGTH))
+                  rest = substr($0, RSTART + RLENGTH)
+                  if (index(rest, "-" tm "-") == 1) rest = substr(rest, length(tm) + 2)
+                  print dist "-" tm rest
+                } else {
+                  if (index($0, tm "-") == 1) print tolower($0)
+                  else print tm "-" tolower($0)
+                }
+              }
+            ')
+            new_base="${DATE}-${new_base}"
+
             if [ "$base" != "$new_base" ] && [ ! -e "$dir/$new_base" ]; then
               mv -v -- "$file" "$dir/$new_base"
             fi
           done
 
-          find . -type f -name "sha256sums" | while IFS= read -r sumfile; do
-            sed -i -E "/-${CACHE_TRADEMARK}/! s/[Oo][Pp][Ee][Nn][Ww][Rr][Tt]/&-${CACHE_TRADEMARK}/g" "$sumfile"
+          # 2) 按 OpenWrt 原生格式（带 * 号及文件名排序）重新生成 sha256sums
+          find . -path "*/packages" -prune -o -type f -name 'sha256sums' -print0 | while IFS= read -r -d '' sumfile; do
+            d=$(dirname "$sumfile")
+            (
+              cd "$d"
+              shopt -s nullglob
+              rm -f sha256sums sha256sums.new
+              for f in *; do
+                [ -f "$f" ] || continue
+                case "$f" in sha256sums|sha256sums.new|profiles.json) continue ;; esac
+                sha256sum -b "$f" >> sha256sums.new
+              done
+              if [ -s sha256sums.new ]; then
+                LC_ALL=C sort -k 1.66 sha256sums.new > sha256sums
+                rm -f sha256sums.new
+              else
+                rm -f sha256sums.new
+              fi
+            )
           done
+          echo "🔧 sha256sums 已按 OpenWrt 原生格式重新生成"
 
       # 步骤17：上传固件到GitHub Artifact
       - name: 上传固件-GitHub Artifact（临时存储）
@@ -379,25 +404,43 @@ jobs:
           retention-days: 2
           if-no-files-found: error
 
+      # 步骤17.5：清理空文件（防止 Release 上传报 size must be >= 1）
+      - name: 清理空文件（防止 Release 上传失败）
+        if: job.status == 'success'
+        run: |
+          set -euo pipefail
+          TARGET_DIR="/workdir/openwrt/bin/targets"
+          echo "🧹 清理前的空文件："
+          find "$TARGET_DIR" -type f -size 0 -print || true
+          # 删除所有 0 字节文件（含异常被清空的 sha256sums），避免 action-gh-release 校验失败
+          find "$TARGET_DIR" -type f -size 0 -print -delete || true
+          echo "🧹 清理完成，剩余 sha256sums："
+          find "$TARGET_DIR" -type f -name 'sha256sums' -exec sh -c 'echo "--- $1 ---"; wc -c < "$1"' _ {} \; || true
+
       # 步骤18：发布固件到GitHub Release
-      - name: 发布固件-GitHub Release（长期存储）
+      - name: 发布固件到GitHub Release（长期存储）
         uses: softprops/action-gh-release@v3.0.2
         if: ${{ env.UPLOAD_RELEASE == 'true' && success() }}
         with:
           files: |
             /workdir/openwrt/bin/targets/**/*.bin
+            /workdir/openwrt/bin/targets/**/*.img
             /workdir/openwrt/bin/targets/**/*.img.gz
+            /workdir/openwrt/bin/targets/**/*.img.xz
+            /workdir/openwrt/bin/targets/**/*.vmdk
+            /workdir/openwrt/bin/targets/**/*.qcow2
+            /workdir/openwrt/bin/targets/**/*.tar.gz
             /workdir/openwrt/bin/targets/**/*.buildinfo
             /workdir/openwrt/bin/targets/**/*.manifest
             /workdir/openwrt/bin/targets/**/sha256sums
             /workdir/openwrt/bin/targets/**/*.json
-          tag_name: ${{ env.REPO_BRANCH }}-${{ env.DEVICE_NAME }}-${{ env.BUILD_DATE }}-${{ github.run_id }}
-          name: ${{ env.REPO_BRANCH }}-${{ env.DEVICE_NAME }}-${{ env.CACHE_TRADEMARK }}-${{ env.BUILD_DATE }}-${{ github.run_id }}
+            !/workdir/openwrt/bin/targets/**/packages/**
+          tag_name: ${{ env.REPO_BRANCH }}-${{ env.DEVICE_NAME }}-${{ env.BUILD_DATE_DASH }}-${{ github.run_id }}
+          name: ${{ env.REPO_BRANCH }}-${{ env.DEVICE_NAME }}-${{ env.CACHE_TRADEMARK }}-${{ env.BUILD_DATE_DASH }}-${{ github.run_id }}
           body: |
             ## 📦 OpenWrt  固件编译结果
             - 固件架构: ${{ env.DEVICE_NAME }} (x86_64)
-            - 编译时间: ${{ env.BUILD_DATE }}
-            - SSH调试: 支持手动触发开启，仅仓库所有者可连接
+            - 编译时间: ${{ env.BUILD_DATE_DASH }}
           draft: false
           prerelease: false
           fail_on_unmatched_files: false
