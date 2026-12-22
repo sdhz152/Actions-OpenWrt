@@ -1,0 +1,51 @@
+# ------------mosdns开启---先更新下数据库------------
+
+防止 DNS 泄漏
+
+# 远程 DNS 服务器
+
+8.8.8.8, 1.1.1.1, 9.9.9.9，选其它在v2ray的规则端口的分流模式-->RoutingA下定义
+
+# ----------------v2raya选 设置-----------------
+
+1---第一项选: 透明代理/系统代理: 启用分流规则与规则端口所选模式一致
+
+# ---------------------------------------
+
+2--方式选---tproxy--------
+
+# ---------------------------------------
+
+3----规则端口的分流模式-------选-------RoutingA设置------------- 
+3.1----RoutingA 分流规则添加---->
+
+# 拦截常见广告域名 [1.3.2]
+domain(geosite:category-ads-all) -> block
+ip(208.67.222.222, 8.8.8.8, 8.8.4.4, 1.1.1.1, 1.0.0.1, 9.9.9.9, 149.112.112.112, 208.67.220.220, '2606:4700:4700::1111', '2001:4860:4860::8888', '2620:fe::fe') -> proxy
+domain(contains:dns.google, contains:opendns, contains:cloudflare, contains:quad9) -> proxy
+
+port(5335, 53) -> direct
+domain(contains:alidns) -> direct
+ip(192.168.2.0/24, 224.0.0.0/3, 'ff00::/8', 223.5.5.5, 223.6.6.6, '2400:3200::1', '2400:3200:baba::1') -> direct
+#domain(domain:mail.qq.com)->direct
+domain(suffix:weixin.com, suffix:wechat.com, suffix:qq.com) -> direct
+domain(geosite:category-scholar-!cn, geosite:category-scholar-cn)->direct
+domain(geosite:cn)->direct
+ip(geoip:private, geoip:cn)->direct
+
+# 4. 指定内网设备 IP 走代理（请将 192.168.2.224 替换为你的实际设备 IP）
+source(192.168.2.224) -> proxy
+
+# 5. 兜底策略：其余所有未命中设备全部直连
+default: direct
+
+# 4---------DNS 设置---------------------
+
+# 4.1-------DNS模式选择------>仅服务
+
+# 4.2---选---添加规则------其它规则都删除-------------
+
+127.0.0.1:5335 -> direct
+
+
+# ----也可以这样---防止 DNS 污染：选择 关闭（因为你已经用外部 MosDNS 在 5335 端口接管了全部 DNS 分流，开启 v2rayA 自带防污染会造成双重解析冲突）。--------------------------------
