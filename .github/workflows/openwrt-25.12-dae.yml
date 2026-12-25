@@ -361,6 +361,8 @@ jobs:
 
           DATE="$(date +%F)"
           echo "BUILD_DATE_DASH=${DATE}" >> "$GITHUB_ENV"
+          DATEHM="$(date +%Y-%m-%d\ %H:%M:%S)"
+          echo "BUILD_DATE_DASHHM=${DATEHM}" >> "$GITHUB_ENV"
           cd "$TARGET_DIR"
 
           # 1) 重命名固件等产物文件（排除 packages 子目录、profiles.json 及 *.buildinfo）
@@ -469,7 +471,7 @@ jobs:
           body: |
             ## 📦 OpenWrt  固件编译结果
             - 固件架构: ${{ env.DEVICE_NAME }} (x86_64)
-            - 编译时间: ${{ env.BUILD_DATE_DASH }}
+            - 编译时间: ${{ env.BUILD_DATE_DASHHM }}
           draft: false
           prerelease: false
           fail_on_unmatched_files: false
