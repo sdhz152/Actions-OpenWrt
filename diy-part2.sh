@@ -46,6 +46,33 @@ else
   echo "diy-part2: 分支 4 (default) 设置完成"
 fi
 
+# --------------添加编译日期----------------
+# 2. 添加编译日期与 CACHE_TRADEMARK（插在 openwrt-x86-64 后、-generic 前）
+IMAGE_MK="./include/image.mk"
+if [[ -f "$IMAGE_MK" ]] && ! grep -q "BUILD_DATE_PREFIX" "$IMAGE_MK"; then
+  VARIANT_TAG="${CACHE_TRADEMARK}"
+  python3 - "$IMAGE_MK" "$VARIANT_TAG" <<'PY'
+import pathlib, sys
+
+path = pathlib.Path(sys.argv[1])
+tag = sys.argv[2]
+text = path.read_text(encoding="utf-8")
+
+old = "IMG_PREFIX:=$(VERSION_DIST_SANITIZED)-$(IMG_PREFIX_VERNUM)$(IMG_PREFIX_VERCODE)$(IMG_PREFIX_EXTRA)$(BOARD)-$(SUBTARGET)"
+if old not in text:
+    raise SystemExit("未匹配到目标 IMG_PREFIX 行")
+
+new = (
+    "BUILD_DATE_PREFIX := $(shell date +%F)\n"
+    f"IMG_PREFIX:=$(BUILD_DATE_PREFIX)-$(VERSION_DIST_SANITIZED)-$(IMG_PREFIX_VERNUM)"
+    f"$(IMG_PREFIX_VERCODE)$(IMG_PREFIX_EXTRA)$(BOARD)-$(SUBTARGET)-{tag}"
+)
+path.write_text(text.replace(old, new, 1), encoding="utf-8")
+PY
+  echo "diy-part2: 已向 include/image.mk 注入 BUILD_DATE_PREFIX 与 ${VARIANT_TAG}"
+fi
+# --------------添加编译日期结束----------------
+
 # --------------honk----------------
 # 3. honk / Rust / bpf-linker 工具链准备
 if [[ "${CACHE_TRADEMARK:-}" == "dae" ]]; then
