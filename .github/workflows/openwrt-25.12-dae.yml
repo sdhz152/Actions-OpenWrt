@@ -368,8 +368,8 @@ jobs:
             /workdir/openwrt/bin/targets/**/sha256sums
             /workdir/openwrt/bin/targets/**/*.json
             !/workdir/openwrt/bin/targets/**/packages/**
-          tag_name: openwrt-${{ env.REPO_BRANCH }}-${{ env.DEVICE_NAME }}-${{ env.BUILD_DATE }}-${{ github.run_id }}
-          name: openwrt-${{ env.REPO_BRANCH }}-${{ env.DEVICE_NAME }}-${{ env.BUILD_DATE }}-${{ github.run_id }}
+          tag_name: ${{ env.REPO_BRANCH }}-${{ env.DEVICE_NAME }}-${{ env.BUILD_DATE }}-${{ github.run_id }}
+          name: ${{ env.REPO_BRANCH }}-${{ env.DEVICE_NAME }}-${{ env.BUILD_DATE }}-${{ github.run_id }}
           body: |
             ## 📦 OpenWrt  固件编译结果
             - 固件架构: ${{ env.DEVICE_NAME }} (x86_64)
